@@ -1,0 +1,218 @@
+{
+  "version": "32.7.10",
+  "pages": [
+    {
+      "id": "DFwOEIA9yTF7fvfsqC_Z",
+      "name": "Keyword MCP & Agent Flow",
+      "cells": [
+        {
+          "id": "1",
+          "type": "layer"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-1",
+          "type": "node",
+          "parent": "1",
+          "label": "معماری جریان کلمه کلیدی، Agent و Custom MCP Server"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-2",
+          "type": "node",
+          "parent": "1",
+          "label": "ورودی سیستم\nکلمه کلیدی / عنوان\n(Keyword / Topic)",
+          "html": "<b>ورودی سیستم</b><br/>کلمه کلیدی / عنوان<br/>(Keyword / Topic)"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-3",
+          "type": "node",
+          "parent": "1",
+          "label": "Agent اصلی (Orchestrator)\nتحلیل هدف، مدیریت حلقه اجرا،\nفراخوانی ابزارها و MCP",
+          "html": "<b>Agent اصلی (Orchestrator)</b><br/>تحلیل هدف، مدیریت حلقه اجرا،<br/>فراخوانی ابزارها و MCP"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-4",
+          "type": "node",
+          "parent": "1",
+          "label": "&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; Custom MCP Server (اختصاصی - نوشته شده توسط ما)"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-5",
+          "type": "node",
+          "parent": "1",
+          "label": "MCP Tool: Google Search\nجستجو و دریافت نتایج خام\nبر اساس کلمه کلیدی",
+          "html": "<b>MCP Tool: Google Search</b><br/>جستجو و دریافت نتایج خام<br/>بر اساس کلمه کلیدی"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-6",
+          "type": "node",
+          "parent": "1",
+          "label": "انتخاب و تفکیک نتایج\n• ۵ مقاله اول فارسی (FA)\n• ۵ مقاله اول انگلیسی (EN)",
+          "html": "<b>انتخاب و تفکیک نتایج</b><br/>• ۵ مقاله اول فارسی (FA)<br/>• ۵ مقاله اول انگلیسی (EN)"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-7",
+          "type": "node",
+          "parent": "1",
+          "label": "MCP Orchestration / Crawl Call\nارسال لینک‌ها به ابزارهای کرال\nو منابع تکمیلی (در صورت نیاز)",
+          "html": "<b>MCP Orchestration / Crawl Call</b><br/>ارسال لینک‌ها به ابزارهای کرال<br/>و منابع تکمیلی (در صورت نیاز)"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-8",
+          "type": "node",
+          "parent": "1",
+          "label": "MCP Tool: Process & Store\nساخت JSON تمیز و ذخیره برای\nپردازش‌های مرحله بعد",
+          "html": "<b>MCP Tool: Process & Store</b><br/>ساخت JSON تمیز و ذخیره برای<br/>پردازش‌های مرحله بعد"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-9",
+          "type": "node",
+          "parent": "1",
+          "label": "Google Search\nنتایج جستجو و کلمات کلیدی",
+          "html": "<b>Google Search</b><br/>نتایج جستجو و کلمات کلیدی"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-10",
+          "type": "node",
+          "parent": "1",
+          "label": "ابزارهای کرال (Crawlers)\nCrawl4AI / CRX Engine\nکرال و استخراج محتوای صفحه",
+          "html": "<b>ابزارهای کرال (Crawlers)</b><br/>Crawl4AI / CRX Engine<br/>کرال و استخراج محتوای صفحه"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-11",
+          "type": "node",
+          "parent": "1",
+          "label": "Reddit\nمنبع تکمیلی بحث‌ها و داده‌ها",
+          "html": "<b>Reddit</b><br/>منبع تکمیلی بحث‌ها و داده‌ها"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-12",
+          "type": "node",
+          "parent": "1",
+          "label": "پردازش و استخراج JSON\nاز هر مقاله (۵ فارسی + ۵ انگلیسی):\n• title\n• description\n• تگ‌های h1 تا h6 (ساختار JSON)",
+          "html": "<b>پردازش و استخراج JSON</b><br/>از هر مقاله (۵ فارسی + ۵ انگلیسی):<br/>• title<br/>• description<br/>• تگ‌های h1 تا h6 (ساختار JSON)"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-13",
+          "type": "node",
+          "parent": "1",
+          "label": "ذخیره‌سازی داده (Storage / DB)\nنگهداری JSONهای پردازش‌شده\nبرای عملیات و پردازش‌های بعدی",
+          "html": "<b>ذخیره‌سازی داده (Storage / DB)</b><br/>نگهداری JSONهای پردازش‌شده<br/>برای عملیات و پردازش‌های بعدی"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-14",
+          "type": "node",
+          "parent": "1",
+          "label": "ابزارها و ماژول‌های آتی (فعلاً غیرفعال)\nابزارهای اضافه و پردازش‌های تکمیلی بعد از ذخیره",
+          "html": "<b>ابزارها و ماژول‌های آتی (فعلاً غیرفعال)</b><br/>ابزارهای اضافه و پردازش‌های تکمیلی بعد از ذخیره"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-15",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-2",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-3"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-16",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-3",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-5"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-17",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-5",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-6"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-18",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-6",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-7"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-19",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-7",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-8"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-20",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-5",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-9"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-21",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-7",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-10"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-22",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-7",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-11"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-23",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-10",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-12"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-24",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-8",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-12"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-25",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-12",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-13"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-26",
+          "type": "edge",
+          "parent": "1",
+          "source": "9YBLL4HfeQ-bLqqFVX_c-13",
+          "target": "9YBLL4HfeQ-bLqqFVX_c-14"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-27",
+          "type": "edge",
+          "parent": "1"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-28",
+          "type": "node",
+          "parent": "1"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-29",
+          "type": "node",
+          "parent": "1",
+          "label": "هزینه باز سازی خانه",
+          "html": "<div style=\"\"><span style=\"background-color: light-dark(rgb(211, 213, 214), rgb(56, 0, 0));\"><b>هزینه باز سازی خانه</b></span></div>"
+        },
+        {
+          "id": "9YBLL4HfeQ-bLqqFVX_c-30",
+          "type": "node",
+          "parent": "1",
+          "label": "The cost of rebuilding the house"
+        }
+      ]
+    }
+  ]
+}
