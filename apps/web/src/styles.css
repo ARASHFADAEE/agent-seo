@@ -1060,6 +1060,27 @@ body {
   font-size: 0.8rem;
 }
 
+.preview-empty-run {
+  margin: 18px 0 8px;
+  padding: 18px 20px;
+  border: 1px dashed color-mix(in srgb, var(--line) 80%, #f0c674);
+  border-radius: 14px;
+  background: color-mix(in srgb, #2a2418 70%, transparent);
+}
+
+.preview-empty-run h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  color: #ffe6a8;
+}
+
+.preview-empty-run p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.7;
+  font-size: 0.88rem;
+}
+
 .errors-box {
   border-top: 1px solid var(--line);
   padding-top: 12px;

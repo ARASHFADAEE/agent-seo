@@ -122,6 +122,15 @@ class ResearchOrchestrator:
             await self._set_node(run, "translate", NodeStatus.running, "ترجمه فارسی به انگلیسی")
             translation = await self.translator.ensure_english_keyword(query_fa, run.keyword_en)
             query_en = translation["text"]
+            # Enrich thin/ambiguous EN queries for better SERP coverage.
+            q_fa_l = query_fa.lower()
+            q_en_l = query_en.lower()
+            if any(token in query_fa for token in ("آوسبیلدونگ", "اوسبیلدونگ", "آسبیلدونگ")):
+                if "germany" not in q_en_l and "deutschland" not in q_en_l:
+                    query_en = f"{query_en} Germany".strip()
+                if "nursing" in q_en_l or "پرستار" in query_fa:
+                    if "pflege" not in q_en_l:
+                        query_en = f"{query_en} Pflege".strip()
             run.keyword_en = query_en
             run.meta["translation"] = translation
             run.meta["queries"] = {"fa": query_fa, "en": query_en}
@@ -155,6 +164,13 @@ class ResearchOrchestrator:
                 data={"count": len(fa_raw)},
             )
             await self._set_node(run, "search_fa", NodeStatus.succeeded, f"{len(fa_raw)} نتیجه فارسی")
+            if not fa_raw:
+                run.errors.append(
+                    RunError(
+                        stage="search_fa",
+                        message=f"هیچ نتیجه‌ای برای کوئری فارسی پیدا نشد: {query_fa}",
+                    )
+                )
             await self._activate_edge(run, "search_fa", "search_en")
 
             # search_en
@@ -170,6 +186,13 @@ class ResearchOrchestrator:
                 data={"count": len(en_raw)},
             )
             await self._set_node(run, "search_en", NodeStatus.succeeded, f"{len(en_raw)} نتیجه انگلیسی")
+            if not en_raw:
+                run.errors.append(
+                    RunError(
+                        stage="search_en",
+                        message=f"هیچ نتیجه‌ای برای کوئری انگلیسی پیدا نشد: {query_en}",
+                    )
+                )
             await self._activate_edge(run, "search_en", "select")
 
             # select

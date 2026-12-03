@@ -144,6 +144,21 @@ export default function ResultsPreview({ run }: ResultsPreviewProps) {
         ))}
       </div>
 
+      {!all.length ? (
+        <div className="preview-empty-run">
+          <h3>خروجی خالی است</h3>
+          <p>
+            ورکفلو تمام شد، ولی موتور جستجو هیچ نتیجه‌ای برنگرداند (FA=
+            {run.articles.fa.length} / EN={run.articles.en.length}). معمولاً به‌خاطر بلاک
+            جستجو از IP کلود یا تنظیم‌نشدن Google CSE است.
+          </p>
+        </div>
+      ) : null}
+
+      {!articles.length && all.length ? (
+        <div className="preview-empty">برای این زبان مقاله‌ای ذخیره نشده است.</div>
+      ) : null}
+
       {run.errors?.length ? (
         <div className="errors-box">
           <h3>هشدارهای اجرا</h3>
