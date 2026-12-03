@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: agent-seo-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      - key: SEARCH_PROVIDER
+        value: auto
+      - key: CRAWL_PROVIDER
+        value: http
+      - key: CRAWL_CONCURRENCY
+        value: "2"
+      - key: CRAWL_TIMEOUT_SECONDS
+        value: "30"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ONE_API_TOKEN
+        sync: false
+      - key: ONE_API_TRANSLATE_URL
+        value: https://api.one-api.ir/translate/v1/microsoft/
+      - key: GOOGLE_CSE_API_KEY
+        sync: false
+      - key: GOOGLE_CSE_CX
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

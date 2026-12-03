@@ -4,8 +4,9 @@ import asyncio
 import json
 import logging
 from typing import Any
+from urllib.parse import unquote
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
@@ -22,7 +23,8 @@ logger = logging.getLogger("agent-seo.api")
 app = FastAPI(title="Agent SEO", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
+    allow_origins=settings.cors_origin_list or ["*"],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -50,6 +52,7 @@ async def health() -> dict[str, Any]:
         "status": "ok",
         "search_provider": settings.search_provider,
         "crawl_provider": settings.crawl_provider,
+        "data_dir": str(settings.data_dir),
     }
 
 
@@ -63,29 +66,97 @@ async def list_runs(limit: int = 20) -> list[dict[str, Any]]:
     return storage.list_runs(limit=limit)
 
 
-@app.post("/runs")
-async def create_run(payload: CreateRunRequest, background: BackgroundTasks) -> dict[str, Any]:
-    keyword = payload.keyword.strip()
-    if not keyword:
-        raise HTTPException(status_code=400, detail="keyword is required")
-
-    title = (payload.title or "").strip() or None
-    run = ResearchRun(
-        keyword=keyword,
-        title=title,
-        keyword_en=(payload.keyword_en or None),
-    )
-    storage.save_run(run)
-
+def _start_run_task(run: ResearchRun) -> asyncio.Task[Any]:
     async def _runner() -> None:
         try:
             await orchestrator.execute(run)
+        except Exception:
+            logger.exception("Run %s crashed", run.run_id)
         finally:
             _running_tasks.pop(run.run_id, None)
 
     task = asyncio.create_task(_runner())
     _running_tasks[run.run_id] = task
-    return {"run_id": run.run_id, "status": run.status.value}
+    return task
+
+
+async def _sse_for_run(run_id: str, ensure_started: ResearchRun | None = None):
+    if ensure_started is not None and run_id not in _running_tasks:
+        if ensure_started.status in {RunStatus.pending, RunStatus.running}:
+            _start_run_task(ensure_started)
+
+    queue = await event_bus.subscribe(run_id)
+    try:
+        while True:
+            event = await queue.get()
+            if event is None:
+                yield "event: end\ndata: {}\n\n"
+                break
+            payload = json.dumps(event.model_dump(mode="json"), ensure_ascii=False)
+            yield f"event: {event.type}\ndata: {payload}\n\n"
+            if event.type in {"run.completed", "run.failed"}:
+                # Attach final run snapshot for serverless hosts without shared disk.
+                final_run = storage.get_run(run_id)
+                if final_run:
+                    body = json.dumps(final_run.model_dump(mode="json"), ensure_ascii=False)
+                    yield f"event: run.snapshot\ndata: {body}\n\n"
+                yield "event: end\ndata: {}\n\n"
+                break
+    finally:
+        await event_bus.unsubscribe(run_id, queue)
+
+
+@app.post("/runs")
+async def create_run(payload: CreateRunRequest) -> dict[str, Any]:
+    keyword = payload.keyword.strip()
+    if not keyword:
+        raise HTTPException(status_code=400, detail="keyword is required")
+
+    title = (payload.title or "").strip() or None
+    try:
+        run = ResearchRun(
+            keyword=keyword,
+            title=title,
+            keyword_en=(payload.keyword_en or None),
+        )
+        storage.save_run(run)
+        _start_run_task(run)
+        return {"run_id": run.run_id, "status": run.status.value}
+    except Exception as exc:
+        logger.exception("Failed to create run")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/runs/live")
+async def live_run(
+    keyword: str = Query(..., min_length=1),
+    title: str | None = None,
+    keyword_en: str | None = None,
+) -> StreamingResponse:
+    """Create + execute + stream in one request (Vercel-friendly)."""
+    clean_keyword = unquote(keyword).strip()
+    clean_title = unquote(title).strip() if title else None
+    clean_keyword_en = unquote(keyword_en).strip() if keyword_en else None
+    if not clean_keyword:
+        raise HTTPException(status_code=400, detail="keyword is required")
+
+    run = ResearchRun(
+        keyword=clean_keyword,
+        title=clean_title or None,
+        keyword_en=clean_keyword_en or None,
+    )
+    storage.save_run(run)
+
+    return StreamingResponse(
+        _sse_for_run(run.run_id, ensure_started=run),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+            "X-Run-Id": run.run_id,
+        },
+    )
 
 
 @app.get("/runs/{run_id}")
@@ -102,26 +173,8 @@ async def stream_events(run_id: str) -> StreamingResponse:
     if not run and run_id not in _running_tasks:
         raise HTTPException(status_code=404, detail="run not found")
 
-    async def event_generator():
-        queue = await event_bus.subscribe(run_id)
-        try:
-            # If run already finished before subscribe completed history drain,
-            # still keep connection until sentinel/close.
-            while True:
-                event = await queue.get()
-                if event is None:
-                    yield "event: end\ndata: {}\n\n"
-                    break
-                payload = json.dumps(event.model_dump(mode="json"), ensure_ascii=False)
-                yield f"event: {event.type}\ndata: {payload}\n\n"
-                if event.type in {"run.completed", "run.failed"}:
-                    yield "event: end\ndata: {}\n\n"
-                    break
-        finally:
-            await event_bus.unsubscribe(run_id, queue)
-
     return StreamingResponse(
-        event_generator(),
+        _sse_for_run(run_id, ensure_started=run),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

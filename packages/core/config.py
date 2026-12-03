@@ -1,11 +1,31 @@
 from __future__ import annotations
 
+import os
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_data_dir() -> Path:
+    """Prefer writable storage. On Vercel/serverless use /tmp."""
+    configured = os.getenv("DATA_DIR")
+    if configured:
+        return Path(configured)
+    if os.getenv("VERCEL") == "1" or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        return Path(tempfile.gettempdir()) / "agent-seo"
+    local = Path("./data")
+    try:
+        local.mkdir(parents=True, exist_ok=True)
+        probe = local / ".write_test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return local
+    except OSError:
+        return Path(tempfile.gettempdir()) / "agent-seo"
 
 
 class Settings(BaseSettings):
@@ -17,11 +37,11 @@ class Settings(BaseSettings):
 
     app_host: str = "127.0.0.1"
     app_port: int = 8000
-    data_dir: Path = Path("./data")
-    database_path: Path = Path("./data/agent_seo.db")
+    data_dir: Path = Field(default_factory=_default_data_dir)
+    database_path: Path | None = None
     log_level: str = "INFO"
 
-    search_provider: Literal["auto", "searxng", "duckduckgo"] = "auto"
+    search_provider: Literal["auto", "searxng", "duckduckgo", "google_cse"] = "auto"
     searxng_base_url: str = "http://127.0.0.1:8080"
     search_results_per_lang: int = 10
     top_n_per_lang: int = 5
@@ -53,5 +73,7 @@ def get_settings() -> Settings:
     settings = Settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.runs_dir.mkdir(parents=True, exist_ok=True)
+    if settings.database_path is None:
+        settings.database_path = settings.data_dir / "agent_seo.db"
     settings.database_path.parent.mkdir(parents=True, exist_ok=True)
     return settings

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "installCommand": "pip install -r requirements.txt",
+  "functions": {
+    "apps/api/main.py": {
+      "maxDuration": 300,
+      "memory": 1024
+    }
+  }
+}

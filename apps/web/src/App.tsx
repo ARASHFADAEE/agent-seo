@@ -130,6 +130,9 @@ function WorkflowApp() {
 
   const handleEvent = useCallback(
     (event: WorkflowEvent) => {
+      if (event.type === "run.created") {
+        setRunId(event.run_id);
+      }
       if (event.type === "node.started" && event.node_id) {
         setActiveStage(event.node_id);
         updateNode(event.node_id, "running", event.message || "");
@@ -163,7 +166,10 @@ function WorkflowApp() {
         const en = Number(event.data?.en ?? 0);
         setResultSummary(`${fa} مقاله فارسی · ${en} مقاله انگلیسی`);
         pushLog(event.message || "Run completed", "success");
-        void loadRunResult(event.run_id);
+        if (event.run_id) {
+          setRunId(event.run_id);
+          void loadRunResult(event.run_id);
+        }
       }
       if (event.type === "run.failed") {
         setStatus("failed");
@@ -173,12 +179,11 @@ function WorkflowApp() {
     [activateEdge, loadRunResult, pushLog, updateNode],
   );
 
-  const subscribe = useCallback(
-    (id: string) => {
+  const attachEventSource = useCallback(
+    (source: EventSource) => {
       if (esRef.current) {
         esRef.current.close();
       }
-      const source = new EventSource(`${API_BASE}/runs/${id}/events`);
       esRef.current = source;
 
       const onPayload = (raw: MessageEvent<string>) => {
@@ -202,11 +207,27 @@ function WorkflowApp() {
         "run.failed",
       ].forEach((name) => source.addEventListener(name, onPayload as EventListener));
 
+      source.addEventListener("run.snapshot", ((raw: MessageEvent<string>) => {
+        try {
+          const snapshot = JSON.parse(raw.data) as ResearchRun;
+          setRunResult(snapshot);
+          setStudioTab("results");
+          setRunId(snapshot.run_id);
+          pushLog("پیش‌نمایش خروجی آماده شد", "success");
+        } catch {
+          pushLog("خواندن snapshot خروجی ناموفق بود", "error");
+        }
+      }) as EventListener);
+
       source.addEventListener("end", () => {
         source.close();
       });
+
+      source.onerror = () => {
+        // EventSource retries; ignore transient disconnects while running.
+      };
     },
-    [handleEvent],
+    [handleEvent, pushLog],
   );
 
   const startRun = async () => {
@@ -225,32 +246,18 @@ function WorkflowApp() {
     if (title.trim()) pushLog(`عنوان: ${title.trim()}`);
 
     try {
-      const response = await fetch(`${API_BASE}/runs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          keyword: keyword.trim(),
-          title: title.trim() || null,
-        }),
+      // Prefer single-request live stream (works on Vercel serverless).
+      const params = new URLSearchParams({
+        keyword: keyword.trim(),
       });
+      if (title.trim()) params.set("title", title.trim());
 
-      if (!response.ok) {
-        setStatus("failed");
-        pushLog(
-          response.status >= 500
-            ? "بک‌اند API روی پورت 8000 در دسترس نیست. سرور FastAPI را اجرا کن."
-            : `ساخت run ناموفق بود (HTTP ${response.status})`,
-          "error",
-        );
-        return;
-      }
-
-      const payload = (await response.json()) as { run_id: string };
-      setRunId(payload.run_id);
-      subscribe(payload.run_id);
+      const liveUrl = `${API_BASE}/runs/live?${params.toString()}`;
+      const source = new EventSource(liveUrl);
+      attachEventSource(source);
     } catch {
       setStatus("failed");
-      pushLog("اتصال به بک‌اند API برقرار نشد (پورت 8000).", "error");
+      pushLog("اتصال به بک‌اند API برقرار نشد.", "error");
     }
   };
 

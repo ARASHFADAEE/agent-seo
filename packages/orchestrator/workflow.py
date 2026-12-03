@@ -78,7 +78,12 @@ class ResearchOrchestrator:
 
         run.status = RunStatus.running
         self.storage.save_run(run)
-        await self._emit(run, "run.created", message=f"Run created for '{run.keyword}'")
+        await self._emit(
+            run,
+            "run.created",
+            message=f"Run created for '{run.keyword}'",
+            data={"run_id": run.run_id, "keyword": run.keyword, "title": run.title},
+        )
 
         try:
             # input

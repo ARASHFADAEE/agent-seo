@@ -183,11 +183,67 @@ def select_top_results(
     return selected
 
 
+class GoogleCSEClient:
+    def __init__(self, api_key: str, cx: str, timeout: float = 20.0) -> None:
+        self.api_key = api_key
+        self.cx = cx
+        self.timeout = timeout
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.api_key and self.cx)
+
+    async def search(
+        self,
+        query: str,
+        lang: Literal["fa", "en"],
+        num: int = 10,
+    ) -> list[SearchResult]:
+        # Google CSE returns max 10 results per request
+        params = {
+            "key": self.api_key,
+            "cx": self.cx,
+            "q": query,
+            "num": min(max(num, 1), 10),
+            "lr": "lang_fa" if lang == "fa" else "lang_en",
+            "hl": "fa" if lang == "fa" else "en",
+        }
+        transport = httpx.AsyncHTTPTransport(local_address="0.0.0.0")
+        async with httpx.AsyncClient(timeout=self.timeout, transport=transport) as client:
+            response = await client.get(
+                "https://www.googleapis.com/customsearch/v1",
+                params=params,
+            )
+            response.raise_for_status()
+            payload = response.json()
+
+        results: list[SearchResult] = []
+        for index, item in enumerate(payload.get("items", [])[:num], start=1):
+            url = _normalize_url(item.get("link") or "")
+            if not url:
+                continue
+            results.append(
+                SearchResult(
+                    title=item.get("title") or url,
+                    url=url,
+                    snippet=item.get("snippet") or "",
+                    rank=index,
+                    lang=lang,
+                    source="google_cse",
+                )
+            )
+        return results
+
+
 class SearchService:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
         self.searxng = SearXNGClient(self.settings.searxng_base_url)
         self.duckduckgo = DuckDuckGoClient()
+        self.google_cse = GoogleCSEClient(
+            api_key=self.settings.google_cse_api_key,
+            cx=self.settings.google_cse_cx,
+        )
 
     async def search_web(
         self,
@@ -197,6 +253,17 @@ class SearchService:
     ) -> list[SearchResult]:
         count = num or self.settings.search_results_per_lang
         provider = self.settings.search_provider
+
+        if provider in ("auto", "google_cse") and self.google_cse.configured:
+            try:
+                results = await self.google_cse.search(query, lang=lang, num=count)
+                if results:
+                    return results
+                logger.warning("Google CSE returned empty results; falling back")
+            except Exception as exc:
+                if provider == "google_cse":
+                    raise SearchError(f"Google CSE search failed: {exc}") from exc
+                logger.warning("Google CSE failed (%s); falling back", exc)
 
         if provider in ("auto", "searxng"):
             if await self.searxng.healthy():
