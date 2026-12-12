@@ -10,6 +10,7 @@ __pycache__/
 data/*.db
 data/runs/*
 !data/runs/.gitkeep
+data/pw-profile/
 apps/web/node_modules/
 apps/web/dist/
 apps/web/tsconfig.tsbuildinfo

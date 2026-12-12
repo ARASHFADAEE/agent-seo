@@ -1,4 +1,28 @@
 services:
+  api:
+    build: .
+    container_name: agent-seo-api
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /app/data
+      DATABASE_PATH: /app/data/agent_seo.db
+      SEARCH_PROVIDER: ${SEARCH_PROVIDER:-playwright}
+      PLAYWRIGHT_ENABLED: ${PLAYWRIGHT_ENABLED:-true}
+      PLAYWRIGHT_ENGINE: google
+      PLAYWRIGHT_HEADLESS: ${PLAYWRIGHT_HEADLESS:-true}
+      PLAYWRIGHT_USER_DATA_DIR: ${PLAYWRIGHT_USER_DATA_DIR:-/app/data/pw-profile}
+      CRAWL_PROVIDER: ${CRAWL_PROVIDER:-http}
+      SEARXNG_BASE_URL: http://searxng:8080
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    depends_on:
+      - searxng
+
   searxng:
     image: searxng/searxng:latest
     container_name: agent-seo-searxng

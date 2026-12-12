@@ -57,9 +57,30 @@ python -m packages.mcp_server.server
 - `docs/PHASE1.md`
 - `docs/RUNBOOK.md`
 
+## VPS — Google SERP با Playwright (پیشنهادی)
+
+جستجوی **گوگل وب** روی VPS با Chromium:
+
+```bash
+cp .env.example .env
+# SEARCH_PROVIDER=playwright
+# PLAYWRIGHT_ENGINE=google
+docker compose up -d --build
+curl -s http://127.0.0.1:8000/health
+```
+
+جزئیات + حل captcha: [`docs/VPS_DEPLOY.md`](docs/VPS_DEPLOY.md)
+
+تست مستقیم:
+
+```bash
+pip install playwright==1.66.0 && playwright install chromium
+python -m scripts.test_playwright_search "آوسبیلدونگ پرستاری آلمان"
+```
+
 ## Optional SearXNG
 
-اگر Docker داری:
+اگر فقط SearXNG می‌خواهی:
 
 ```bash
 docker compose up -d searxng

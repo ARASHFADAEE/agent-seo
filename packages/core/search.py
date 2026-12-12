@@ -10,6 +10,7 @@ import httpx
 
 from packages.core.config import Settings, get_settings
 from packages.core.models import SearchResult
+from packages.core.playwright_search import PlaywrightSearchClient
 
 logger = logging.getLogger(__name__)
 
@@ -746,6 +747,20 @@ class GoogleCSEClient:
         return results
 
 
+def _rank_slice(results: list[SearchResult], count: int) -> list[SearchResult]:
+    return [
+        SearchResult(
+            title=item.title,
+            url=item.url,
+            snippet=item.snippet,
+            rank=index,
+            lang=item.lang,
+            source=item.source,
+        )
+        for index, item in enumerate(results[:count], start=1)
+    ]
+
+
 class SearchService:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
@@ -757,6 +772,15 @@ class SearchService:
         self.google_cse = GoogleCSEClient(
             api_key=self.settings.google_cse_api_key,
             cx=self.settings.google_cse_cx,
+        )
+        self.playwright = PlaywrightSearchClient(
+            enabled=self.settings.playwright_enabled,
+            headless=self.settings.playwright_headless,
+            timeout_ms=self.settings.playwright_timeout_ms,
+            max_concurrency=self.settings.playwright_max_concurrency,
+            engine=self.settings.playwright_engine,
+            channel=self.settings.playwright_channel,
+            user_data_dir=self.settings.playwright_user_data_dir,
         )
 
     async def search_web(
@@ -799,19 +823,26 @@ class SearchService:
             )
             if cse_hit:
                 cse_hit = filter_relevant_results(cse_hit, query, lang=lang) or cse_hit
-                return [
-                    SearchResult(
-                        title=item.title,
-                        url=item.url,
-                        snippet=item.snippet,
-                        rank=index,
-                        lang=item.lang,
-                        source=item.source,
-                    )
-                    for index, item in enumerate(cse_hit[:count], start=1)
-                ]
+                return _rank_slice(cse_hit, count)
             if provider == "google_cse":
                 raise SearchError(errors[-1] if errors else "Google CSE failed")
+
+        # Preferred path on VPS: Google web SERP via headless Chromium.
+        if provider in ("auto", "playwright") and self.playwright.available:
+            pw_hit = await try_provider(
+                "playwright",
+                self.playwright.search(query, lang=lang, num=count),
+            ) or []
+            if 0 < len(pw_hit) < count:
+                pw_hit = merge_results(
+                    pw_hit,
+                    await collect_variants("playwright", self.playwright.search, count),
+                )
+            pw_hit = filter_relevant_results(pw_hit, query, lang=lang) if pw_hit else []
+            if pw_hit:
+                return _rank_slice(pw_hit, count)
+            if provider == "playwright":
+                raise SearchError(errors[-1] if errors else "Playwright search failed")
 
         if provider in ("auto", "searxng"):
             if await self.searxng.healthy():
@@ -837,17 +868,7 @@ class SearchService:
                 )
             ddg_hit = filter_relevant_results(ddg_hit, query, lang=lang) if ddg_hit else []
             if ddg_hit:
-                return [
-                    SearchResult(
-                        title=item.title,
-                        url=item.url,
-                        snippet=item.snippet,
-                        rank=index,
-                        lang=item.lang,
-                        source=item.source,
-                    )
-                    for index, item in enumerate(ddg_hit[:count], start=1)
-                ]
+                return _rank_slice(ddg_hit, count)
             if provider == "duckduckgo":
                 raise SearchError(errors[-1] if errors else "DuckDuckGo failed")
 
@@ -871,17 +892,7 @@ class SearchService:
             merged = filter_relevant_results(merged, query, lang=lang)
             if merged:
                 merged.sort(key=lambda item: (1 if item.source == "wikipedia" else 0, -relevance_score(item, query)))
-                return [
-                    SearchResult(
-                        title=item.title,
-                        url=item.url,
-                        snippet=item.snippet,
-                        rank=index,
-                        lang=item.lang,
-                        source=item.source,
-                    )
-                    for index, item in enumerate(merged[:count], start=1)
-                ]
+                return _rank_slice(merged, count)
 
         if errors:
             logger.error("All search providers failed for %r: %s", query, " | ".join(errors))

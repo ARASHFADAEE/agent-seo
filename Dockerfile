@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM mcr.microsoft.com/playwright/python:v1.66.0-jammy
 
 WORKDIR /app
 
@@ -8,28 +8,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DATA_DIR=/app/data \
     DATABASE_PATH=/app/data/agent_seo.db \
     CRAWL_PROVIDER=http \
-    SEARCH_PROVIDER=auto
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+    SEARCH_PROVIDER=playwright \
+    PLAYWRIGHT_ENABLED=true \
+    PLAYWRIGHT_ENGINE=google \
+    PLAYWRIGHT_HEADLESS=true \
+    PLAYWRIGHT_MAX_CONCURRENCY=1 \
+    PLAYWRIGHT_TIMEOUT_MS=45000 \
+    PLAYWRIGHT_USER_DATA_DIR=/app/data/pw-profile
 
 COPY pyproject.toml README.md ./
 COPY apps ./apps
 COPY packages ./packages
+COPY requirements.txt ./
 
 RUN pip install --upgrade pip \
-    && pip install \
-      "fastapi>=0.115.0" \
-      "uvicorn[standard]>=0.32.0" \
-      "httpx>=0.27.0" \
-      "pydantic>=2.8.0" \
-      "pydantic-settings>=2.4.0" \
-      "beautifulsoup4>=4.12.0" \
-      "lxml>=5.2.0" \
-      "typer>=0.12.0" \
-      "rich>=13.7.0" \
-      "python-dotenv>=1.0.1" \
+    && pip install -r requirements.txt \
     && pip install -e . --no-deps
 
 RUN mkdir -p /app/data/runs

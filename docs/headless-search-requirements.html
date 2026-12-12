@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نیازسنجی جستجوی Headless روی سرور | Agent SEO</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0f1412;
+      --bg-elevated: #18201c;
+      --panel: #1d2823;
+      --line: rgba(214, 232, 220, 0.12);
+      --text: #e8f2eb;
+      --muted: #9bb0a4;
+      --accent: #d4a24c;
+      --accent-soft: rgba(212, 162, 76, 0.16);
+      --good: #4fbf8a;
+      --warn: #e0a45a;
+      --bad: #e07a6a;
+      --font-fa: "IBM Plex Sans Arabic", Tahoma, sans-serif;
+      --font-en: "Space Grotesk", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: radial-gradient(1200px 700px at 90% -10%, #24352c 0%, transparent 55%),
+                  radial-gradient(900px 500px at -10% 110%, #2a2418 0%, transparent 50%),
+                  var(--bg);
+      color: var(--text);
+      font-family: var(--font-fa);
+      overflow: hidden;
+    }
+
+    .deck {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      margin: auto;
+      inset: 0;
+      position: absolute;
+      border: 1px solid var(--line);
+      background: linear-gradient(160deg, rgba(29,40,35,0.92), rgba(15,20,18,0.98));
+      box-shadow: 0 30px 80px rgba(0,0,0,0.45);
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: clamp(28px, 5vw, 64px);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(12px);
+      transition: opacity .35s ease, transform .35s ease, visibility .35s;
+      display: grid;
+      align-content: center;
+      gap: 18px;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: none;
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: .85rem;
+      font-weight: 600;
+      letter-spacing: .04em;
+    }
+
+    h1, h2 {
+      font-weight: 700;
+      line-height: 1.25;
+      max-width: 18ch;
+    }
+
+    h1 { font-size: clamp(2rem, 4.4vw, 3.4rem); }
+    h2 { font-size: clamp(1.55rem, 3.2vw, 2.4rem); max-width: 22ch; }
+
+    .lead {
+      color: var(--muted);
+      font-size: clamp(1rem, 1.7vw, 1.2rem);
+      line-height: 1.85;
+      max-width: 42rem;
+    }
+
+    .brand {
+      font-family: var(--font-en);
+      font-size: .95rem;
+      color: var(--muted);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 22px;
+      margin-top: 8px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 10px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px 18px 16px;
+      text-align: right;
+    }
+
+    .card h3 {
+      font-size: 1.05rem;
+      margin-bottom: 8px;
+    }
+
+    .card p, .card li {
+      color: var(--muted);
+      font-size: .92rem;
+      line-height: 1.75;
+    }
+
+    .card ul {
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+
+    .card li::before {
+      content: "";
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: .8rem;
+      font-weight: 600;
+      width: fit-content;
+    }
+
+    .flow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    .flow .node {
+      background: var(--bg-elevated);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: .9rem;
+      min-width: 110px;
+      text-align: center;
+    }
+
+    .flow .node.accent {
+      border-color: rgba(212,162,76,.45);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .flow .arrow {
+      color: var(--muted);
+      font-family: var(--font-en);
+    }
+
+    .compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 8px;
+    }
+
+    .compare .col {
+      border-radius: 18px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+    }
+
+    .compare .col.now { border-top: 3px solid var(--warn); }
+    .compare .col.next { border-top: 3px solid var(--good); }
+
+    .compare h3 { margin-bottom: 10px; }
+    .compare li {
+      color: var(--muted);
+      margin: 8px 0;
+      font-size: .92rem;
+      line-height: 1.7;
+      list-style: none;
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    .kpi strong {
+      display: block;
+      font-size: 1.35rem;
+      margin-bottom: 4px;
+      color: var(--accent);
+      font-family: var(--font-en);
+    }
+
+    .kpi span {
+      color: var(--muted);
+      font-size: .85rem;
+      line-height: 1.5;
+    }
+
+    .steps {
+      counter-reset: step;
+      display: grid;
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .steps li {
+      list-style: none;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px 16px 14px 16px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .steps li::before {
+      counter-increment: step;
+      content: counter(step);
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-family: var(--font-en);
+      font-weight: 700;
+    }
+
+    .steps h3 { font-size: 1rem; margin-bottom: 4px; }
+    .steps p { color: var(--muted); font-size: .88rem; line-height: 1.7; }
+
+    .decision {
+      margin-top: 10px;
+      padding: 18px 20px;
+      border-radius: 18px;
+      background: linear-gradient(120deg, rgba(212,162,76,.14), rgba(79,191,138,.08));
+      border: 1px solid rgba(212,162,76,.28);
+      max-width: 46rem;
+      line-height: 1.85;
+      font-size: 1.05rem;
+    }
+
+    .nav {
+      position: absolute;
+      inset-inline: 0;
+      bottom: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 22px;
+      background: linear-gradient(transparent, rgba(8,10,9,.85));
+      z-index: 5;
+    }
+
+    .nav button {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: rgba(29,40,35,.9);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-family: inherit;
+      font-size: .85rem;
+      cursor: pointer;
+      transition: .2s ease;
+    }
+
+    .nav button:hover { border-color: var(--accent); color: var(--accent); }
+    .nav button:disabled { opacity: .35; cursor: default; }
+
+    .progress {
+      color: var(--muted);
+      font-family: var(--font-en);
+      font-size: .85rem;
+      letter-spacing: .04em;
+    }
+
+    .hint {
+      position: absolute;
+      top: 18px;
+      inset-inline-start: 24px;
+      color: var(--muted);
+      font-size: .75rem;
+      z-index: 5;
+    }
+
+    .mono { font-family: var(--font-en); }
+
+    @media (max-width: 900px) {
+      .deck {
+        width: 100vw;
+        height: 100vh;
+        border: none;
+        box-shadow: none;
+      }
+      .grid-2, .compare, .grid-3, .kpi-row {
+        grid-template-columns: 1fr;
+      }
+      .slide { align-content: start; overflow: auto; padding-bottom: 90px; }
+      h1, h2 { max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck" id="deck" aria-live="polite">
+    <div class="hint">← → یا اسپیس برای جابه‌جایی · F تمام‌صفحه</div>
+
+    <!-- 1 -->
+    <section class="slide active" data-title="پوشش">
+      <div class="eyebrow">Agent SEO · نیازسنجی فنی</div>
+      <h1>جستجوی واقعی روی سرور با مرورگر Headless</h1>
+      <p class="lead">
+        هدف: نتایج وب‌سرچ واقعی (نه News/RSS) بدون باز شدن مرورگر روی سیستم کاربر.
+        جستجو داخل سرور انجام شود و خروجی به ورکفلو Agent SEO برسد.
+      </p>
+      <div class="brand">Phase 1 → Production Search Reliability</div>
+    </section>
+
+    <!-- 2 -->
+    <section class="slide" data-title="مشکل فعلی">
+      <div class="eyebrow">وضعیت فعلی</div>
+      <h2>چرا خروجی سرچ قابل اتکا نیست؟</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Google CSE بسته است</h3>
+          <p>برای پروژه‌های جدید خطای <span class="mono">403</span> می‌دهد؛ ساخت کلید جدید هم مشکل را حل نمی‌کند.</p>
+        </article>
+        <article class="card">
+          <h3>Fallback خبری</h3>
+          <p>سیستم به Bing/Google News می‌رود؛ برای کیوردهای SEO مثل «آوسبیلدونگ پرستاری» پوشش وب کافی نیست.</p>
+        </article>
+        <article class="card">
+          <h3>محدودیت Vercel</h3>
+          <p>Scraping و مرورگر سنگین روی serverless پایدار نیست: timeout، بلاک IP و نبود Chrome دائمی.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section class="slide" data-title="نیاز کسب‌وکار">
+      <div class="eyebrow">نیاز کسب‌وکار</div>
+      <h2>چه چیزی واقعاً لازم داریم؟</h2>
+      <div class="compare">
+        <div class="col now">
+          <h3>الان داریم</h3>
+          <ul>
+            <li>ورکفلو زنده FA/EN</li>
+            <li>کرال و استخراج H1–H6</li>
+            <li>خروجی با وابستگی به News/fallback</li>
+          </ul>
+        </div>
+        <div class="col next">
+          <h3>باید داشته باشیم</h3>
+          <ul>
+            <li>SERP واقعی وب برای فارسی و انگلیسی</li>
+            <li>اجرای کامل سمت سرور</li>
+            <li>بدون تعامل مرورگر کاربر</li>
+            <li>آماده انتقال از Vercel به VPS</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section class="slide" data-title="راه‌حل">
+      <div class="eyebrow">راه‌حل پیشنهادی</div>
+      <h2>Headless Browser روی سرور</h2>
+      <p class="lead">
+        روی سرور یک Chrome بدون UI با Playwright اجرا می‌شود، صفحه موتور جستجو را باز می‌کند،
+        نتایج را استخراج می‌کند و به orchestrator می‌دهد. کاربر فقط کیورد می‌فرستد.
+      </p>
+      <div class="flow">
+        <div class="node">کاربر / UI</div>
+        <div class="arrow">→</div>
+        <div class="node">API Agent SEO</div>
+        <div class="arrow">→</div>
+        <div class="node accent">Playwright Worker</div>
+        <div class="arrow">→</div>
+        <div class="node">SERP واقعی</div>
+        <div class="arrow">→</div>
+        <div class="node">Select / Crawl</div>
+      </div>
+      <div class="tag" style="margin-top:14px">مرورگر فقط روی سرور · نه روی کلاینت</div>
+    </section>
+
+    <!-- 5 -->
+    <section class="slide" data-title="معماری">
+      <div class="eyebrow">معماری پیشنهادی</div>
+      <h2>جدا کردن UI از Search Worker</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>لایه محصول</h3>
+          <ul>
+            <li>Frontend فعلی React Flow</li>
+            <li>FastAPI برای ایجاد run و SSE</li>
+            <li>ذخیره مقالات و پیش‌نمایش کیفیت</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>لایه جستجو (جدید)</h3>
+          <ul>
+            <li>سرویس Playwright روی VPS</li>
+            <li>صف/Worker برای جلوگیری از overload</li>
+            <li>استخراج title/url/snippet از SERP</li>
+            <li>Fallback کنترل‌شده اگر کپچا بخورد</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 -->
+    <section class="slide" data-title="چرا نه Vercel">
+      <div class="eyebrow">محدودیت استقرار</div>
+      <h2>این قابلیت روی Vercel پایدار نیست</h2>
+      <div class="kpi-row">
+        <div class="kpi"><strong>Timeout</strong><span>اجرای مرورگر ممکن است از سقف serverless رد شود</span></div>
+        <div class="kpi"><strong>Chrome</strong><span>نصب و نگه‌داری مرورگر در function سخت است</span></div>
+        <div class="kpi"><strong>IP</strong><span>IP دیتاسنتر زودتر بلاک/کپچا می‌شود</span></div>
+        <div class="kpi"><strong>RAM</strong><span>هر instance مرورگر حافظه قابل‌توجهی می‌خواهد</span></div>
+      </div>
+      <p class="lead" style="margin-top:16px">نتیجه: UI می‌تواند روی وب بماند، ولی Search Worker باید روی VPS/سرور واقعی باشد.</p>
+    </section>
+
+    <!-- 7 -->
+    <section class="slide" data-title="گزینه‌ها">
+      <div class="eyebrow">مقایسه گزینه‌ها</div>
+      <h2>سه مسیر ممکن</h2>
+      <div class="grid-3">
+        <article class="card">
+          <div class="tag">A</div>
+          <h3>Headless روی VPS</h3>
+          <p>کنترل کامل، نزدیک به گوگل واقعی، مناسب پروژه ما. نیاز به نگهداری و مدیریت کپچا.</p>
+        </article>
+        <article class="card">
+          <div class="tag">B</div>
+          <h3>APIهای SERP</h3>
+          <p>Brave / Serper / Bing. سریع و پایدار، ولی هزینه ماهانه و وابستگی به vendor.</p>
+        </article>
+        <article class="card">
+          <div class="tag">C</div>
+          <h3>ادامه News fallback</h3>
+          <p>رایگان‌تر، ولی کیفیت نتایج برای تحقیق SEO کافی نیست.</p>
+        </article>
+      </div>
+      <div class="decision">پیشنهاد نیازسنجی: مسیر A به‌عنوان هسته تولید، و در آینده B به‌عنوان پشتیبان پولی.</div>
+    </section>
+
+    <!-- 8 -->
+    <section class="slide" data-title="الزامات">
+      <div class="eyebrow">الزامات فنی</div>
+      <h2>حداقل نیاز سرور</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>سخت‌افزار</h3>
+          <ul>
+            <li>۲–۴ vCPU</li>
+            <li>۴–۸ GB RAM</li>
+            <li>SSD + Docker</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>نرم‌افزار</h3>
+          <ul>
+            <li>Playwright + Chromium</li>
+            <li>Python worker / queue</li>
+            <li>Nginx + HTTPS</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>عملیاتی</h3>
+          <ul>
+            <li>محدود کردن concurrency</li>
+            <li>لاگ کپچا/شکست</li>
+            <li>Timeout و retry کنترل‌شده</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 9 -->
+    <section class="slide" data-title="ریسک‌ها">
+      <div class="eyebrow">ریسک و کنترل</div>
+      <h2>چالش‌ها را از قبل ببینیم</h2>
+      <div class="compare">
+        <div class="col now">
+          <h3>ریسک</h3>
+          <ul>
+            <li>کپچا و بلاک موتور جستجو</li>
+            <li>هزینه RAM برای چند مرورگر هم‌زمان</li>
+            <li>تغییر DOM صفحه نتایج</li>
+            <li>کندی نسبت به API رسمی</li>
+          </ul>
+        </div>
+        <div class="col next">
+          <h3>کنترل پیشنهادی</h3>
+          <ul>
+            <li>صف اجرا + حداکثر ۱–۲ مرورگر موازی</li>
+            <li>User-Agent واقعی و تأخیر انسانی</li>
+            <li>Parser نسخه‌بندی‌شده برای Bing/Google</li>
+            <li>Fallback به API پولی فقط در صورت شکست</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10 -->
+    <section class="slide" data-title="نقشه راه">
+      <div class="eyebrow">نقشه اجرا</div>
+      <h2>چهار قدم تا استقرار</h2>
+      <ol class="steps">
+        <li>
+          <div>
+            <h3>آماده‌سازی VPS</h3>
+            <p>نصب Docker، Playwright، صف ساده و endpoint داخلی برای search.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>اتصال به orchestrator</h3>
+            <p>جایگزینی provider جستجو با worker سرور؛ حفظ نودهای FA/EN فعلی.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>اعتبارسنجی کیفیت</h3>
+            <p>تست کیوردهای فارسی/انگلیسی مثل آوسبیلدونگ و هزینه بازسازی؛ مقایسه با SERP دستی.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>انتقال تدریجی از Vercel</h3>
+            <p>UI می‌تواند موقت بماند؛ search/crawl روی سرور قطعی شود.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- 11 -->
+    <section class="slide" data-title="تصمیم">
+      <div class="eyebrow">جمع‌بندی تصمیم</div>
+      <h2>بله؛ امکان‌پذیر است و مسیر درست همین است</h2>
+      <div class="decision">
+        جستجو باید سمت سرور با Headless Browser انجام شود، نه روی مرورگر کاربر و نه روی Vercel.
+        این کار نیاز اصلی «دیدن داده‌های سرچ واقعی» را پوشش می‌دهد و پروژه را برای استقرار دائمی آماده می‌کند.
+      </div>
+      <div class="grid-3" style="margin-top:16px">
+        <article class="card"><h3>تصمیم</h3><p>Playwright Worker روی VPS</p></article>
+        <article class="card"><h3>خروجی</h3><p>SERP وب واقعی FA/EN</p></article>
+        <article class="card"><h3>تجربه کاربر</h3><p>فقط کیورد؛ بدون باز شدن مرورگر محلی</p></article>
+      </div>
+    </section>
+
+    <div class="nav">
+      <button type="button" id="prevBtn">قبلی</button>
+      <div class="progress"><span id="page">1</span> / <span id="total">11</span></div>
+      <button type="button" id="nextBtn">بعدی</button>
+    </div>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const pageEl = document.getElementById("page");
+    const totalEl = document.getElementById("total");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    let index = 0;
+
+    totalEl.textContent = String(slides.length);
+
+    function render() {
+      slides.forEach((slide, i) => {
+        slide.classList.toggle("active", i === index);
+      });
+      pageEl.textContent = String(index + 1);
+      prevBtn.disabled = index === 0;
+      nextBtn.disabled = index === slides.length - 1;
+      document.title = `${slides[index].dataset.title || "Slide"} · نیازسنجی Headless Search`;
+    }
+
+    function go(delta) {
+      const next = Math.min(slides.length - 1, Math.max(0, index + delta));
+      if (next === index) return;
+      index = next;
+      render();
+    }
+
+    prevBtn.addEventListener("click", () => go(-1));
+    nextBtn.addEventListener("click", () => go(1));
+
+    window.addEventListener("keydown", (event) => {
+      if (["ArrowLeft", "ArrowRight", " ", "PageDown", "PageUp", "Home", "End", "f", "F"].includes(event.key)) {
+        event.preventDefault();
+      }
+      if (event.key === "ArrowLeft" || event.key === "PageUp") go(-1);
+      if (event.key === "ArrowRight" || event.key === " " || event.key === "PageDown") go(1);
+      if (event.key === "Home") { index = 0; render(); }
+      if (event.key === "End") { index = slides.length - 1; render(); }
+      if (event.key === "f" || event.key === "F") {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      }
+    });
+
+    let touchX = null;
+    window.addEventListener("touchstart", (e) => {
+      touchX = e.changedTouches[0].clientX;
+    }, { passive: true });
+    window.addEventListener("touchend", (e) => {
+      if (touchX == null) return;
+      const dx = e.changedTouches[0].clientX - touchX;
+      if (Math.abs(dx) > 50) go(dx > 0 ? -1 : 1);
+      touchX = null;
+    }, { passive: true });
+
+    render();
+  </script>
+</body>
+</html>

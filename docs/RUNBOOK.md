@@ -4,7 +4,7 @@
 
 - Python 3.10+
 - Node.js 18+ (for UI)
-- Optional: Docker (for SearXNG). Without Docker the app falls back to DuckDuckGo HTML search.
+- Optional: Docker (for Playwright API + SearXNG). Without Docker/Playwright the app falls back to DuckDuckGo HTML / RSS.
 
 ## Setup
 
@@ -56,7 +56,10 @@ python -m packages.mcp_server.server
 
 ## Smoke checks
 
-1. `GET /health` returns ok
-2. Start a run from UI and watch nodes animate
-3. Confirm `data/runs/<run_id>/result.json` exists
-4. Confirm SQLite row in `data/agent_seo.db`
+1. `GET /health` returns ok (`playwright_import_ok: true` on VPS)
+2. `python -m scripts.test_playwright_search "آوسبیلدونگ پرستاری آلمان"` returns web results
+3. Start a run from UI and watch nodes animate
+4. Confirm `data/runs/<run_id>/result.json` exists
+5. Confirm SQLite row in `data/agent_seo.db`
+
+VPS full deploy: see `docs/VPS_DEPLOY.md`.

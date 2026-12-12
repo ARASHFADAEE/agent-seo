@@ -48,10 +48,15 @@ async def root() -> dict[str, Any]:
 
 @app.get("/health")
 async def health() -> dict[str, Any]:
+    from packages.core.playwright_search import PLAYWRIGHT_IMPORT_OK
+
     return {
         "status": "ok",
         "search_provider": settings.search_provider,
         "crawl_provider": settings.crawl_provider,
+        "playwright_enabled": settings.playwright_enabled,
+        "playwright_import_ok": PLAYWRIGHT_IMPORT_OK,
+        "playwright_engine": settings.playwright_engine,
         "data_dir": str(settings.data_dir),
     }
 

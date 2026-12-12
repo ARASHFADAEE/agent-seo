@@ -10,12 +10,16 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _is_serverless() -> bool:
+    return os.getenv("VERCEL") == "1" or bool(os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+
+
 def _default_data_dir() -> Path:
     """Prefer writable storage. On Vercel/serverless use /tmp."""
     configured = os.getenv("DATA_DIR")
     if configured:
         return Path(configured)
-    if os.getenv("VERCEL") == "1" or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+    if _is_serverless():
         return Path(tempfile.gettempdir()) / "agent-seo"
     local = Path("./data")
     try:
@@ -26,6 +30,14 @@ def _default_data_dir() -> Path:
         return local
     except OSError:
         return Path(tempfile.gettempdir()) / "agent-seo"
+
+
+def _default_playwright_enabled() -> bool:
+    """Chromium headless works on VPS/Docker; skip on serverless by default."""
+    raw = os.getenv("PLAYWRIGHT_ENABLED")
+    if raw is not None:
+        return raw.strip().lower() in {"1", "true", "yes", "on"}
+    return not _is_serverless()
 
 
 class Settings(BaseSettings):
@@ -41,10 +53,21 @@ class Settings(BaseSettings):
     database_path: Path | None = None
     log_level: str = "INFO"
 
-    search_provider: Literal["auto", "searxng", "duckduckgo", "google_cse"] = "auto"
+    search_provider: Literal["auto", "playwright", "searxng", "duckduckgo", "google_cse"] = "auto"
     searxng_base_url: str = "http://127.0.0.1:8080"
     search_results_per_lang: int = 10
     top_n_per_lang: int = 5
+
+    # Headless Chromium Google SERP. Prefer on VPS; off on Vercel.
+    playwright_enabled: bool = Field(default_factory=_default_playwright_enabled)
+    playwright_headless: bool = True
+    playwright_timeout_ms: int = 45000
+    playwright_max_concurrency: int = 1
+    playwright_engine: Literal["google"] = "google"
+    # Empty = bundled Chromium. Use "chrome" / "msedge" for a system browser.
+    playwright_channel: str = ""
+    # Persist cookies after solving Google captcha once (e.g. ./data/pw-profile).
+    playwright_user_data_dir: str = ""
 
     crawl_concurrency: int = 3
     crawl_timeout_seconds: int = 45
