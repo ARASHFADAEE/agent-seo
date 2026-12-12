@@ -23,6 +23,7 @@ async def main() -> int:
     parser.add_argument("--num", type=int, default=5)
     args = parser.parse_args()
 
+    get_settings.cache_clear()
     settings = get_settings()
     print(
         json.dumps(
@@ -30,6 +31,8 @@ async def main() -> int:
                 "playwright_import_ok": PLAYWRIGHT_IMPORT_OK,
                 "playwright_enabled": settings.playwright_enabled,
                 "engine": settings.playwright_engine,
+                "proxy_en_configured": bool(settings.playwright_proxy_en),
+                "lang": args.lang,
             },
             ensure_ascii=False,
         )
@@ -43,6 +46,8 @@ async def main() -> int:
         engine=settings.playwright_engine,
         channel=settings.playwright_channel,
         user_data_dir=settings.playwright_user_data_dir,
+        user_data_dir_en=settings.playwright_user_data_dir_en,
+        proxy_en=settings.playwright_proxy_en,
     )
     if not client.available:
         print("Playwright client unavailable — install with: pip install playwright && playwright install chromium", file=sys.stderr)

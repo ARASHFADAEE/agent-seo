@@ -60,6 +60,18 @@ PLAYWRIGHT_USER_DATA_DIR=./data/pw-profile
 ۲. کوکی در `pw-profile` می‌ماند.  
 ۳. بعداً روی VPS می‌توانی `PLAYWRIGHT_HEADLESS=true` بگذاری با همان پروفایل.
 
+## پروکسی فقط برای سرچ انگلیسی
+
+اگر سرور ایران است، برای SERP انگلیسی یک SOCKS/HTTP خارج ست کن:
+
+```env
+PLAYWRIGHT_PROXY_EN=socks5://user:pass@host:443
+PLAYWRIGHT_USER_DATA_DIR_EN=./data/pw-profile-en
+```
+
+- `search_fa` → مستقیم (بدون پروکسی)
+- `search_en` → فقط از `PLAYWRIGHT_PROXY_EN`
+
 ## Cascade (`SEARCH_PROVIDER=auto`)
 
 1. Google CSE (اگر کلید معتبر باشد)

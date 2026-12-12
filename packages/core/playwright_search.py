@@ -4,9 +4,14 @@ import asyncio
 import logging
 from pathlib import Path
 from typing import Literal
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse, urlunparse
 
 from packages.core.models import SearchResult
+from packages.core.proxy_bridge import (
+    needs_local_socks_bridge,
+    start_local_socks_bridge,
+    stop_local_socks_bridge,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,12 +40,26 @@ def _domain(url: str) -> str:
         return ""
 
 
+def _crumb_is_truncated(crumb: str) -> bool:
+    bit = (crumb or "").strip()
+    if not bit:
+        return True
+    if "..." in bit or "…" in bit:
+        return True
+    # Lone ellipsis crumb Google inserts between host and breadcrumb tail.
+    return bit in {".", "…", "···"}
+
+
 def _cite_to_url(cite: str) -> str:
     """Turn Google cite crumbs into a usable URL when href is obfuscated (/goto).
+
+    Truncated crumbs (ellipsis) are dropped — never invent a half path like
+    ``.../how-much-does-it-cost-to-desi``. Prefer resolving /goto via HTTP.
 
     Examples:
       'https://namaplan.com › renovationcost' -> https://namaplan.com/renovationcost
       'https://gfivisa.com › https://gfivisa.com/page/' -> https://gfivisa.com/page/
+      'https://digimaverix.com › how-much-does-it-cost-to-desi...' -> https://digimaverix.com
     """
     text = (cite or "").strip()
     if not text:
@@ -71,15 +90,38 @@ def _cite_to_url(cite: str) -> str:
 
     path_bits: list[str] = []
     for crumb in path_crumbs:
+        if _crumb_is_truncated(crumb):
+            # Truncation means remaining display crumbs are unreliable — stop.
+            break
         bit = crumb.strip().strip("/")
-        if not bit or bit.endswith("..."):
-            bit = bit.rstrip(".")
-        bit = bit.replace("...", "").strip("/")
+        # Spaces in cite are display text; keep as single segment (encoded later).
         if bit:
-            path_bits.append(bit)
+            path_bits.append(quote(bit, safe="/:@-._~!$&'()*+,;="))
     if path_bits:
         return _normalize_url(base.rstrip("/") + "/" + "/".join(path_bits))
     return _normalize_url(base)
+
+
+def _is_encrypted_google_token(value: str) -> bool:
+    return bool(value) and value.startswith("CAES")
+
+
+def _needs_google_resolve(href: str) -> bool:
+    href = (href or "").strip()
+    if not href:
+        return False
+    if href.startswith("/goto") or "/goto?" in href:
+        return True
+    if href.startswith("/url?") or ("/url?" in href and "google." in (_domain(href) or "google.com")):
+        qs = parse_qs(urlparse(href if "://" in href else f"https://www.google.com{href}").query)
+        for key in ("q", "url", "u"):
+            values = qs.get(key) or []
+            if values and values[0].startswith("http"):
+                return False
+            if values and _is_encrypted_google_token(values[0]):
+                return True
+        return True
+    return False
 
 
 def _unwrap_google_href(href: str, cite: str = "") -> str:
@@ -116,6 +158,99 @@ def _unwrap_google_href(href: str, cite: str = "") -> str:
     return ""
 
 
+async def _resolve_google_destination(context, href: str, *, timeout_ms: int = 15000) -> str:
+    """Follow Google /goto (or encrypted /url) redirects to the real destination URL."""
+    path = (href or "").strip()
+    if not path or not _needs_google_resolve(path):
+        return ""
+    url = path if path.startswith("http") else f"https://www.google.com{path}"
+    try:
+        response = await context.request.get(url, max_redirects=12, timeout=timeout_ms)
+        final = _normalize_url(response.url or "")
+        host = _domain(final)
+        if not host or "google." in host or host.endswith("googleusercontent.com"):
+            return ""
+        return final
+    except Exception as exc:
+        logger.debug("Google destination resolve failed for %s: %s", path[:80], exc)
+        return ""
+
+
+def _contains_persian(text: str) -> bool:
+    return any("\u0600" <= ch <= "\u06FF" for ch in (text or ""))
+
+
+_FA_JUNK_HOST_SUFFIXES = (
+    "pinterest.com",
+    "pin.it",
+    "youtube.com",
+    "youtu.be",
+    "facebook.com",
+    "instagram.com",
+    "twitter.com",
+    "x.com",
+    "tiktok.com",
+    "reddit.com",
+)
+
+
+def _is_fa_junk_host(host: str) -> bool:
+    host = (host or "").lower()
+    return any(host == suf or host.endswith("." + suf) for suf in _FA_JUNK_HOST_SUFFIXES)
+
+
+def _filter_fa_serp_results(results: list[SearchResult], query: str) -> list[SearchResult]:
+    """Drop English social junk that leaks into FA SERPs when egress IP is abroad (VPN)."""
+    if not results or not _contains_persian(query):
+        return results
+    kept: list[SearchResult] = []
+    for item in results:
+        host = _domain(item.url)
+        if _is_fa_junk_host(host):
+            continue
+        blob = f"{item.title} {item.snippet}"
+        if _contains_persian(blob) or host.endswith(".ir"):
+            kept.append(item)
+    return kept or results
+
+
+def _fa_serp_polluted(results: list[SearchResult]) -> bool:
+    """True when FA SERP looks like an English/international mix (typical with VPN on)."""
+    sample = results[:8]
+    if not sample:
+        return True
+    good = 0
+    for item in sample:
+        host = _domain(item.url)
+        if _is_fa_junk_host(host):
+            continue
+        if _contains_persian(item.title) or host.endswith(".ir"):
+            good += 1
+    return good < max(2, (len(sample) + 1) // 2)
+
+
+def parse_proxy_url(raw: str) -> dict[str, str] | None:
+    """Parse socks5://user:pass@host:port into Playwright proxy dict."""
+    value = (raw or "").strip()
+    if not value:
+        return None
+    if "://" not in value:
+        value = f"socks5://{value}"
+    parsed = urlparse(value)
+    if not parsed.hostname or not parsed.port:
+        raise ValueError(f"Invalid proxy URL (need host and port): {raw!r}")
+    scheme = (parsed.scheme or "socks5").lower()
+    if scheme not in {"socks5", "socks4", "http", "https"}:
+        raise ValueError(f"Unsupported proxy scheme: {scheme}")
+    server = urlunparse((scheme, f"{parsed.hostname}:{parsed.port}", "", "", "", ""))
+    proxy: dict[str, str] = {"server": server}
+    if parsed.username:
+        proxy["username"] = unquote(parsed.username)
+    if parsed.password:
+        proxy["password"] = unquote(parsed.password)
+    return proxy
+
+
 class PlaywrightSearchClient:
     """Headless Chromium Google SERP scraper for VPS deployments."""
 
@@ -129,6 +264,8 @@ class PlaywrightSearchClient:
         engine: Literal["google"] = "google",
         channel: str = "",
         user_data_dir: str = "",
+        user_data_dir_en: str = "",
+        proxy_en: str = "",
     ) -> None:
         self.enabled = enabled
         self.headless = headless
@@ -136,7 +273,22 @@ class PlaywrightSearchClient:
         self.engine = engine or "google"
         self.channel = (channel or "").strip()
         self.user_data_dir = (user_data_dir or "").strip()
+        self.user_data_dir_en = (user_data_dir_en or "").strip()
+        self.proxy_en = (proxy_en or "").strip()
         self._semaphore = asyncio.Semaphore(max(1, max_concurrency))
+
+    def _profile_dir(self, lang: Literal["fa", "en"]) -> str:
+        if lang == "en":
+            if self.user_data_dir_en:
+                return self.user_data_dir_en
+            if self.user_data_dir:
+                return f"{self.user_data_dir.rstrip('/')}-en"
+        return self.user_data_dir
+
+    def _proxy_for_lang(self, lang: Literal["fa", "en"]) -> dict[str, str] | None:
+        if lang != "en":
+            return None
+        return parse_proxy_url(self.proxy_en)
 
     @property
     def available(self) -> bool:
@@ -158,7 +310,7 @@ class PlaywrightSearchClient:
             logger.warning("Playwright google returned 0 results for %r", query)
             return []
 
-    async def _launch(self, lang: Literal["fa", "en"]):
+    async def _launch(self, lang: Literal["fa", "en"], *, ephemeral: bool = False):
         assert async_playwright is not None
         playwright = await async_playwright().start()
         locale = "fa-IR" if lang == "fa" else "en-US"
@@ -183,40 +335,58 @@ class PlaywrightSearchClient:
         if not self.headless:
             launch_args.extend(["--start-maximized", "--window-position=80,60"])
 
-        # Persistent profile keeps cookies after you solve Google captcha once.
-        if self.user_data_dir:
-            Path(self.user_data_dir).mkdir(parents=True, exist_ok=True)
-            persistent_kwargs = dict(context_kwargs)
-            if not self.headless:
-                persistent_kwargs.pop("viewport", None)
-            launch_kwargs: dict = {
-                "user_data_dir": self.user_data_dir,
+        proxy = self._proxy_for_lang(lang)
+        bridge_proc = None
+        if needs_local_socks_bridge(proxy):
+            assert proxy is not None
+            proxy, bridge_proc = start_local_socks_bridge(proxy)
+        if proxy:
+            logger.info("Playwright using EN proxy server=%s", proxy.get("server"))
+
+        # Ephemeral = ignore persistent profile (used to escape VPN-polluted Google prefs).
+        profile_dir = "" if ephemeral else self._profile_dir(lang)
+        try:
+            # Persistent profile keeps cookies after you solve Google captcha once.
+            if profile_dir:
+                Path(profile_dir).mkdir(parents=True, exist_ok=True)
+                persistent_kwargs = dict(context_kwargs)
+                if not self.headless:
+                    persistent_kwargs.pop("viewport", None)
+                launch_kwargs: dict = {
+                    "user_data_dir": profile_dir,
+                    "headless": self.headless,
+                    "args": launch_args,
+                    **persistent_kwargs,
+                }
+                if self.channel:
+                    launch_kwargs["channel"] = self.channel
+                if not self.headless:
+                    launch_kwargs["no_viewport"] = True
+                if proxy:
+                    launch_kwargs["proxy"] = proxy
+                context = await playwright.chromium.launch_persistent_context(**launch_kwargs)
+                page = context.pages[0] if context.pages else await context.new_page()
+                page.set_default_timeout(self.timeout_ms)
+                return playwright, None, context, page, bridge_proc
+
+            launch_kwargs = {
                 "headless": self.headless,
                 "args": launch_args,
-                **persistent_kwargs,
             }
             if self.channel:
                 launch_kwargs["channel"] = self.channel
-            if not self.headless:
-                launch_kwargs["no_viewport"] = True
-            context = await playwright.chromium.launch_persistent_context(**launch_kwargs)
-            page = context.pages[0] if context.pages else await context.new_page()
+            if proxy:
+                launch_kwargs["proxy"] = proxy
+            browser = await playwright.chromium.launch(**launch_kwargs)
+            context = await browser.new_context(**context_kwargs)
+            page = await context.new_page()
             page.set_default_timeout(self.timeout_ms)
-            return playwright, None, context, page
+            return playwright, browser, context, page, bridge_proc
+        except Exception:
+            stop_local_socks_bridge(bridge_proc)
+            raise
 
-        launch_kwargs = {
-            "headless": self.headless,
-            "args": launch_args,
-        }
-        if self.channel:
-            launch_kwargs["channel"] = self.channel
-        browser = await playwright.chromium.launch(**launch_kwargs)
-        context = await browser.new_context(**context_kwargs)
-        page = await context.new_page()
-        page.set_default_timeout(self.timeout_ms)
-        return playwright, browser, context, page
-
-    async def _close(self, playwright, browser, context) -> None:
+    async def _close(self, playwright, browser, context, bridge_proc=None) -> None:
         closers = []
         if context is not None:
             closers.append(context.close)
@@ -228,6 +398,7 @@ class PlaywrightSearchClient:
                 await closer()
             except Exception:
                 pass
+        stop_local_socks_bridge(bridge_proc)
 
     async def _dismiss_consent(self, page) -> None:
         selectors = (
@@ -256,18 +427,68 @@ class PlaywrightSearchClient:
         lang: Literal["fa", "en"],
         num: int,
     ) -> list[SearchResult]:
-        playwright, browser, context, page = await self._launch(lang)
+        results = await self._search_google_once(query, lang=lang, num=max(num, 10), ephemeral=False)
+        if lang == "fa" and _fa_serp_polluted(results):
+            logger.warning(
+                "FA Google SERP looks polluted (VPN/locale mix) for %r — retrying without profile",
+                query,
+            )
+            retry = await self._search_google_once(query, lang=lang, num=max(num, 10), ephemeral=True)
+            if retry and not _fa_serp_polluted(retry):
+                results = retry
+            elif retry:
+                results = retry
+        results = _filter_fa_serp_results(results, query) if lang == "fa" else results
+        # Re-number after filters and trim to requested size.
+        trimmed: list[SearchResult] = []
+        for item in results[:num]:
+            trimmed.append(
+                SearchResult(
+                    title=item.title,
+                    url=item.url,
+                    snippet=item.snippet,
+                    rank=len(trimmed) + 1,
+                    lang=item.lang,
+                    source=item.source,
+                )
+            )
+        return trimmed
+
+    async def _search_google_once(
+        self,
+        query: str,
+        *,
+        lang: Literal["fa", "en"],
+        num: int,
+        ephemeral: bool,
+    ) -> list[SearchResult]:
+        playwright, browser, context, page, bridge_proc = await self._launch(lang, ephemeral=ephemeral)
         try:
             if lang == "fa":
                 url = (
                     f"https://www.google.com/search?q={quote(query)}"
-                    f"&hl=fa&gl=ir&lr=lang_fa&num={min(max(num, 1), 10)}&pws=0"
+                    f"&hl=fa&gl=ir&lr=lang_fa&cr=countryIR&num={min(max(num, 1), 10)}&pws=0"
                 )
+                pref = "hl=fa&gl=IR"
             else:
                 url = (
                     f"https://www.google.com/search?q={quote(query)}"
-                    f"&hl=en&gl=us&lr=lang_en&num={min(max(num, 1), 10)}&pws=0"
+                    f"&hl=en&gl=us&lr=lang_en&cr=countryUS&num={min(max(num, 1), 10)}&pws=0"
                 )
+                pref = "hl=en&gl=US"
+            try:
+                await context.add_cookies(
+                    [
+                        {
+                            "name": "PREF",
+                            "value": pref,
+                            "domain": ".google.com",
+                            "path": "/",
+                        }
+                    ]
+                )
+            except Exception:
+                pass
 
             await page.goto(url, wait_until="domcontentloaded")
             await self._dismiss_consent(page)
@@ -318,8 +539,9 @@ class PlaywrightSearchClient:
                     if (!h3) return;
                     const a = h3.closest('a');
                     if (!a) return;
-                    // Skip nested duplicate h3s inside the same result card.
+                    // Skip ads / nested duplicate h3s inside the same result card.
                     const root = a.closest('div.g, div[data-sokoban-container], div[data-hveid]') || a.parentElement;
+                    if (root && root.closest && root.closest('#tads, #tadsb, [data-text-ad], .uEierd')) return;
                     if (root && root.getAttribute && root.getAttribute('data-agent-seo-seen') === '1') return;
                     if (root && root.setAttribute) root.setAttribute('data-agent-seo-seen', '1');
                     const href = (a.getAttribute('href') || a.href || '').trim();
@@ -347,11 +569,30 @@ class PlaywrightSearchClient:
                 }"""
             )
 
+            # Prefer real destinations by following /goto redirects (cite crumbs are often truncated).
+            resolve_timeout = min(12000, max(4000, self.timeout_ms // 3))
+            sem = asyncio.Semaphore(4)
+
+            async def _dest(item: dict) -> str:
+                raw_href = (item.get("href") or "").strip()
+                cite = item.get("cite") or ""
+                if _needs_google_resolve(raw_href):
+                    async with sem:
+                        resolved = await _resolve_google_destination(
+                            context,
+                            raw_href,
+                            timeout_ms=resolve_timeout,
+                        )
+                    if resolved:
+                        return resolved
+                return _unwrap_google_href(raw_href, cite)
+
+            destinations = await asyncio.gather(*[_dest(item) for item in raw])
+
             results: list[SearchResult] = []
             seen: set[str] = set()
-            for item in raw:
+            for item, href in zip(raw, destinations, strict=False):
                 title = (item.get("title") or "").strip()
-                href = _unwrap_google_href(item.get("href") or "", item.get("cite") or "")
                 host = _domain(href)
                 if not href or not host:
                     continue
@@ -377,7 +618,7 @@ class PlaywrightSearchClient:
                     break
             return results
         finally:
-            await self._close(playwright, browser, context)
+            await self._close(playwright, browser, context, bridge_proc)
 
     @staticmethod
     def _looks_blocked(html: str, page_url: str = "") -> bool:

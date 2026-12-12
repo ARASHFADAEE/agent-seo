@@ -10,4 +10,6 @@ rich>=13.7.0
 python-dotenv>=1.0.1
 # Optional on Vercel; required on VPS for headless SERP (pin matches Docker image / crawl4ai)
 playwright==1.66.0
+# Local SOCKS bridge (Chromium cannot auth SOCKS5 directly)
+python-socks[asyncio]>=2.4.0
 

@@ -781,6 +781,8 @@ class SearchService:
             engine=self.settings.playwright_engine,
             channel=self.settings.playwright_channel,
             user_data_dir=self.settings.playwright_user_data_dir,
+            user_data_dir_en=self.settings.playwright_user_data_dir_en,
+            proxy_en=self.settings.playwright_proxy_en,
         )
 
     async def search_web(

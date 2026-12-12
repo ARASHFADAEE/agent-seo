@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     playwright_channel: str = ""
     # Persist cookies after solving Google captcha once (e.g. ./data/pw-profile).
     playwright_user_data_dir: str = ""
+    # Optional SOCKS/HTTP proxy used ONLY for English Playwright Google SERP.
+    # Example: socks5://user:pass@host:443
+    playwright_proxy_en: str = ""
+    # Separate profile for EN+proxy (defaults to {playwright_user_data_dir}-en).
+    playwright_user_data_dir_en: str = ""
 
     crawl_concurrency: int = 3
     crawl_timeout_seconds: int = 45
