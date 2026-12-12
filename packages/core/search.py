@@ -828,17 +828,15 @@ class SearchService:
                 raise SearchError(errors[-1] if errors else "Google CSE failed")
 
         # Preferred path on VPS: Google web SERP via headless Chromium.
+        # Keep Google's own order — do NOT re-rank with relevance_score (that breaks SERP fidelity).
         if provider in ("auto", "playwright") and self.playwright.available:
             pw_hit = await try_provider(
                 "playwright",
-                self.playwright.search(query, lang=lang, num=count),
+                self.playwright.search(query, lang=lang, num=max(count, 10)),
             ) or []
-            if 0 < len(pw_hit) < count:
-                pw_hit = merge_results(
-                    pw_hit,
-                    await collect_variants("playwright", self.playwright.search, count),
-                )
-            pw_hit = filter_relevant_results(pw_hit, query, lang=lang) if pw_hit else []
+            # Only expand when Google returns almost nothing; expanding mixes SERPs and shuffles ranks.
+            if not pw_hit:
+                pw_hit = await collect_variants("playwright", self.playwright.search, count)
             if pw_hit:
                 return _rank_slice(pw_hit, count)
             if provider == "playwright":

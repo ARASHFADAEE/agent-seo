@@ -35,29 +35,84 @@ def _domain(url: str) -> str:
         return ""
 
 
-def _unwrap_google_href(href: str) -> str:
-    """Resolve Google redirect wrappers like /url?q=https://..."""
-    href = (href or "").strip()
-    if not href:
+def _cite_to_url(cite: str) -> str:
+    """Turn Google cite crumbs into a usable URL when href is obfuscated (/goto).
+
+    Examples:
+      'https://namaplan.com › renovationcost' -> https://namaplan.com/renovationcost
+      'https://gfivisa.com › https://gfivisa.com/page/' -> https://gfivisa.com/page/
+    """
+    text = (cite or "").strip()
+    if not text:
         return ""
-    if href.startswith("/url?") or "google." in _domain(href) and "/url" in href:
-        qs = parse_qs(urlparse(href).query)
+    # Strip date/noise suffixes: "https://www.aparat.com · ۲ بهمن ۱۴۰۱"
+    text = text.split(" · ")[0].split(" • ")[0].strip()
+    crumbs = [part.strip() for part in text.split("›")]
+    crumbs = [part for part in crumbs if part]
+    if not crumbs:
+        return ""
+
+    # If any crumb is a full URL later in the trail, prefer the longest http(s) one.
+    http_crumbs = [c.rstrip("/") for c in crumbs if c.startswith("http://") or c.startswith("https://")]
+    if len(http_crumbs) >= 2:
+        return _normalize_url(max(http_crumbs, key=len))
+    if len(http_crumbs) == 1 and len(crumbs) == 1:
+        return _normalize_url(http_crumbs[0])
+
+    base = http_crumbs[0] if http_crumbs else ""
+    if not base:
+        host = crumbs[0].split()[0].strip("/")
+        if "." not in host:
+            return ""
+        base = host if host.startswith("http") else f"https://{host}"
+        path_crumbs = crumbs[1:]
+    else:
+        path_crumbs = [c for c in crumbs[1:] if not c.startswith("http")]
+
+    path_bits: list[str] = []
+    for crumb in path_crumbs:
+        bit = crumb.strip().strip("/")
+        if not bit or bit.endswith("..."):
+            bit = bit.rstrip(".")
+        bit = bit.replace("...", "").strip("/")
+        if bit:
+            path_bits.append(bit)
+    if path_bits:
+        return _normalize_url(base.rstrip("/") + "/" + "/".join(path_bits))
+    return _normalize_url(base)
+
+
+def _unwrap_google_href(href: str, cite: str = "") -> str:
+    """Resolve Google redirect wrappers; fall back to cite when /goto is opaque."""
+    href = (href or "").strip()
+    cite_url = _cite_to_url(cite)
+
+    if href.startswith("/url?") or ("/url?" in href and "google." in (_domain(href) or "google.com")):
+        qs = parse_qs(urlparse(href if "://" in href else f"https://www.google.com{href}").query)
         for key in ("q", "url", "u"):
             values = qs.get(key) or []
             if values and values[0].startswith("http"):
                 return _normalize_url(unquote(values[0]))
+        # Encrypted CAES... tokens are not usable — prefer cite.
+        if cite_url:
+            return cite_url
+
+    if "/goto" in href or href.startswith("/goto"):
+        return cite_url
+
     if href.startswith("http"):
         host = _domain(href)
-        if host.endswith("google.com") or host.endswith("google.co.uk") or "google." in host:
+        if host and ("google." in host or host.endswith("googleusercontent.com")):
             qs = parse_qs(urlparse(href).query)
             for key in ("q", "url", "u"):
                 values = qs.get(key) or []
                 if values and values[0].startswith("http"):
                     return _normalize_url(unquote(values[0]))
-            return ""
+            return cite_url
         return _normalize_url(href)
-    if href.startswith("/"):
-        return ""
+
+    if cite_url:
+        return cite_url
     return ""
 
 
@@ -218,7 +273,7 @@ class PlaywrightSearchClient:
             await self._dismiss_consent(page)
 
             html = await page.content()
-            blocked = self._looks_blocked(html) or "/sorry/" in (page.url or "")
+            blocked = self._looks_blocked(html, page_url=page.url or "")
             if blocked:
                 if self.headless:
                     raise RuntimeError(
@@ -248,7 +303,7 @@ class PlaywrightSearchClient:
                     )
                 except PlaywrightTimeoutError:
                     html = await page.content()
-                    if self._looks_blocked(html) or "/sorry/" in (page.url or ""):
+                    if self._looks_blocked(html, page_url=page.url or ""):
                         raise RuntimeError(
                             "Google captcha/consent wall detected — "
                             "solve captcha with headed browser + persistent profile"
@@ -259,36 +314,34 @@ class PlaywrightSearchClient:
                 """() => {
                   const out = [];
                   const seen = new Set();
-                  const blocks = document.querySelectorAll('div.g, div[data-sokoban-container], div#rso > div');
-                  for (const block of blocks) {
-                    const h3 = block.querySelector('h3');
-                    if (!h3) continue;
-                    const a = h3.closest('a') || block.querySelector('a[href]');
-                    if (!a) continue;
+                  const pushFrom = (h3) => {
+                    if (!h3) return;
+                    const a = h3.closest('a');
+                    if (!a) return;
+                    // Skip nested duplicate h3s inside the same result card.
+                    const root = a.closest('div.g, div[data-sokoban-container], div[data-hveid]') || a.parentElement;
+                    if (root && root.getAttribute && root.getAttribute('data-agent-seo-seen') === '1') return;
+                    if (root && root.setAttribute) root.setAttribute('data-agent-seo-seen', '1');
                     const href = (a.getAttribute('href') || a.href || '').trim();
-                    if (!href || seen.has(href)) continue;
+                    if (!href || seen.has(href)) return;
                     seen.add(href);
-                    const sn = block.querySelector('.VwiC3b, .IsZvec, .aCOpRe, span[style*="-webkit-line-clamp"]');
+                    const block = root || a.parentElement;
+                    const cite = block && block.querySelector('cite');
+                    const sn = block && block.querySelector('.VwiC3b, .IsZvec, .aCOpRe, span[style*="-webkit-line-clamp"]');
+                    const title = (h3.innerText || '').trim();
+                    if (!title) return;
                     out.push({
-                      title: (h3.innerText || '').trim(),
+                      title,
                       href,
+                      cite: (cite && cite.innerText || '').trim(),
                       snippet: (sn && sn.innerText || '').trim(),
                     });
-                  }
-                  // Fallback: any #search h3 links
-                  if (!out.length) {
-                    for (const h3 of document.querySelectorAll('#search a h3, div#rso a h3')) {
-                      const a = h3.closest('a');
-                      if (!a) continue;
-                      const href = (a.getAttribute('href') || a.href || '').trim();
-                      if (!href || seen.has(href)) continue;
-                      seen.add(href);
-                      out.push({
-                        title: (h3.innerText || '').trim(),
-                        href,
-                        snippet: '',
-                      });
-                    }
+                  };
+
+                  // Document order under #rso / #search matches on-screen organic ranking best.
+                  const scope = document.querySelector('#rso') || document.querySelector('#search') || document;
+                  for (const h3 of scope.querySelectorAll('a h3')) {
+                    pushFrom(h3);
                   }
                   return out;
                 }"""
@@ -298,7 +351,7 @@ class PlaywrightSearchClient:
             seen: set[str] = set()
             for item in raw:
                 title = (item.get("title") or "").strip()
-                href = _unwrap_google_href(item.get("href") or "")
+                href = _unwrap_google_href(item.get("href") or "", item.get("cite") or "")
                 host = _domain(href)
                 if not href or not host:
                     continue
@@ -327,21 +380,25 @@ class PlaywrightSearchClient:
             await self._close(playwright, browser, context)
 
     @staticmethod
-    def _looks_blocked(html: str) -> bool:
+    def _looks_blocked(html: str, page_url: str = "") -> bool:
+        """Detect real Google sorry/captcha pages — not false positives in normal SERP HTML."""
+        url = (page_url or "").lower()
+        if "/sorry/" in url:
+            return True
         blob = (html or "").lower()
-        markers = (
-            "unusual traffic",
-            "detected unusual traffic",
-            "our systems have detected",
-            "recaptcha",
-            "g-recaptcha",
-            "captcha-form",
-            "enablejs",
-            "before you continue to google",
+        # Normal SERP pages embed enablejs /sorry/index in scripts — ignore when organic results exist.
+        has_organic = 'id="rso"' in blob or "id='rso'" in blob or 'id="search"' in blob
+        strong = (
+            "our systems have detected unusual traffic",
+            "detected unusual traffic from your computer network",
             "sorry, but your computer or network may be sending automated queries",
-            "/sorry/index",
-            "nocaptcha",
-            "درخواست غیرعادی",
+            "before you continue to google",
             "ترافیک غیرعادی",
+            "درخواست غیرعادی",
         )
-        return any(marker in blob for marker in markers)
+        if any(marker in blob for marker in strong):
+            return True
+        if has_organic:
+            return False
+        soft = ("g-recaptcha", "recaptcha", "nocaptcha", "captcha-form")
+        return any(marker in blob for marker in soft)
