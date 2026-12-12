@@ -71,8 +71,8 @@ class ArticlesByLang(BaseModel):
 class ResearchRun(BaseModel):
     run_id: str = Field(default_factory=lambda: str(uuid4()))
     keyword: str
+    keyword_en: str
     title: str | None = None
-    keyword_en: str | None = None
     status: RunStatus = RunStatus.pending
     articles: ArticlesByLang = Field(default_factory=ArticlesByLang)
     errors: list[RunError] = Field(default_factory=list)
@@ -98,14 +98,13 @@ class WorkflowEvent(BaseModel):
 
 class CreateRunRequest(BaseModel):
     keyword: str
+    keyword_en: str
     title: str | None = None
-    keyword_en: str | None = None
 
 
 WORKFLOW_NODES = [
     "input",
     "analyze",
-    "translate",
     "search_fa",
     "search_en",
     "select",
@@ -117,8 +116,7 @@ WORKFLOW_NODES = [
 
 WORKFLOW_EDGES = [
     ("input", "analyze"),
-    ("analyze", "translate"),
-    ("translate", "search_fa"),
+    ("analyze", "search_fa"),
     ("search_fa", "search_en"),
     ("search_en", "select"),
     ("select", "crawl"),

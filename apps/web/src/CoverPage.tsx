@@ -1,20 +1,26 @@
 type CoverPageProps = {
   keyword: string;
+  keywordEn: string;
   title: string;
   busy?: boolean;
   onKeywordChange: (value: string) => void;
+  onKeywordEnChange: (value: string) => void;
   onTitleChange: (value: string) => void;
   onSubmit: () => void;
 };
 
 export default function CoverPage({
   keyword,
+  keywordEn,
   title,
   busy = false,
   onKeywordChange,
+  onKeywordEnChange,
   onTitleChange,
   onSubmit,
 }: CoverPageProps) {
+  const canSubmit = Boolean(keyword.trim() && keywordEn.trim());
+
   return (
     <div className="cover-shell">
       <div className="cover-stage" aria-hidden>
@@ -36,7 +42,7 @@ export default function CoverPage({
           </div>
 
           <p className="cover-lead">
-            تحقیق کلمه کلیدی را مثل یک ورکفلو زنده ببین؛ از ترجمه تا کرال و استخراج ساختار محتوا.
+            تحقیق کلمه کلیدی را مثل یک ورکفلو زنده ببین؛ از جستجوی گوگل تا کرال و استخراج ساختار محتوا.
           </p>
 
           <form
@@ -47,24 +53,35 @@ export default function CoverPage({
             }}
           >
             <label className="cover-field">
-              <span>کلمه کلیدی</span>
+              <span>کلمه کلیدی فارسی</span>
               <input
                 value={keyword}
                 onChange={(e) => onKeywordChange(e.target.value)}
-                placeholder="مثلاً هزینه باز سازی خانه"
+                placeholder="مثلاً هزینه بازسازی خانه"
                 autoFocus
                 required
               />
             </label>
             <label className="cover-field">
-              <span>عنوان</span>
+              <span>کلمه کلیدی انگلیسی</span>
+              <input
+                className="ltr"
+                dir="ltr"
+                value={keywordEn}
+                onChange={(e) => onKeywordEnChange(e.target.value)}
+                placeholder="e.g. house renovation cost"
+                required
+              />
+            </label>
+            <label className="cover-field">
+              <span>عنوان (اختیاری)</span>
               <input
                 value={title}
                 onChange={(e) => onTitleChange(e.target.value)}
                 placeholder="مثلاً راهنمای کامل برآورد هزینه بازسازی خانه"
               />
             </label>
-            <button type="submit" className="cover-cta" disabled={busy || !keyword.trim()}>
+            <button type="submit" className="cover-cta" disabled={busy || !canSubmit}>
               <span className="cover-cta-glow" aria-hidden />
               <span>{busy ? "در حال آماده‌سازی..." : "شروع ورکفلو"}</span>
               <span className="cover-cta-arrow" aria-hidden>
@@ -73,9 +90,7 @@ export default function CoverPage({
             </button>
           </form>
 
-          <div className="cover-hint">
-            انگلیسی به‌صورت خودکار با سرویس ترجمه ساخته می‌شود
-          </div>
+          <div className="cover-hint">هر دو کلمه کلیدی فارسی و انگلیسی را خودت وارد کن؛ ترجمه خودکار نداریم.</div>
         </div>
       </div>
     </div>

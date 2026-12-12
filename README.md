@@ -42,7 +42,7 @@ npm run dev
 
 ```bash
 source .venv/bin/activate
-python -m apps.api.cli research "هزینه باز سازی خانه" --keyword-en "The cost of rebuilding the house"
+python -m apps.api.cli research "هزینه بازسازی خانه" --keyword-en "house renovation cost"
 ```
 
 ## MCP

@@ -234,6 +234,12 @@ body {
   font-size: 0.9rem;
 }
 
+.cover-field input.ltr {
+  direction: ltr;
+  text-align: left;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 .cover-field input {
   width: 100%;
   border: 1px solid rgba(237, 247, 241, 0.12);

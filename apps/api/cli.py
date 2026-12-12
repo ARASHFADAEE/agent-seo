@@ -24,10 +24,10 @@ def research(
         "--title",
         help="Optional article/title intent",
     ),
-    keyword_en: Optional[str] = typer.Option(
-        None,
+    keyword_en: str = typer.Option(
+        ...,
         "--keyword-en",
-        help="Optional English keyword (auto-translated from FA if omitted)",
+        help="English keyword (required; no auto-translate)",
     ),
 ) -> None:
     """Run the phase-1 research workflow and print the result path."""

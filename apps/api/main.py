@@ -114,15 +114,18 @@ async def _sse_for_run(run_id: str, ensure_started: ResearchRun | None = None):
 @app.post("/runs")
 async def create_run(payload: CreateRunRequest) -> dict[str, Any]:
     keyword = payload.keyword.strip()
+    keyword_en = payload.keyword_en.strip()
     if not keyword:
         raise HTTPException(status_code=400, detail="keyword is required")
+    if not keyword_en:
+        raise HTTPException(status_code=400, detail="keyword_en is required")
 
     title = (payload.title or "").strip() or None
     try:
         run = ResearchRun(
             keyword=keyword,
+            keyword_en=keyword_en,
             title=title,
-            keyword_en=(payload.keyword_en or None),
         )
         storage.save_run(run)
         _start_run_task(run)
@@ -135,20 +138,22 @@ async def create_run(payload: CreateRunRequest) -> dict[str, Any]:
 @app.get("/runs/live")
 async def live_run(
     keyword: str = Query(..., min_length=1),
+    keyword_en: str = Query(..., min_length=1),
     title: str | None = None,
-    keyword_en: str | None = None,
 ) -> StreamingResponse:
     """Create + execute + stream in one request (Vercel-friendly)."""
     clean_keyword = unquote(keyword).strip()
+    clean_keyword_en = unquote(keyword_en).strip()
     clean_title = unquote(title).strip() if title else None
-    clean_keyword_en = unquote(keyword_en).strip() if keyword_en else None
     if not clean_keyword:
         raise HTTPException(status_code=400, detail="keyword is required")
+    if not clean_keyword_en:
+        raise HTTPException(status_code=400, detail="keyword_en is required")
 
     run = ResearchRun(
         keyword=clean_keyword,
+        keyword_en=clean_keyword_en,
         title=clean_title or None,
-        keyword_en=clean_keyword_en or None,
     )
     storage.save_run(run)
 

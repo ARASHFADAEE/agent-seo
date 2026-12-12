@@ -13,7 +13,6 @@ from packages.core.models import (
     WorkflowEvent,
 )
 from packages.core.storage import RunStorage
-from packages.core.translate import TranslateService
 from packages.mcp_server.tools import ToolService
 from packages.orchestrator.events import EventBus, event_bus
 
@@ -26,12 +25,10 @@ class ResearchOrchestrator:
         tools: ToolService | None = None,
         storage: RunStorage | None = None,
         bus: EventBus | None = None,
-        translator: TranslateService | None = None,
     ) -> None:
         self.tools = tools or ToolService()
         self.storage = storage or RunStorage()
         self.bus = bus or event_bus
-        self.translator = translator or TranslateService()
 
     async def _emit(
         self,
@@ -87,69 +84,40 @@ class ResearchOrchestrator:
 
         try:
             # input
-            await self._set_node(run, "input", NodeStatus.running, "دریافت کلمه کلیدی و عنوان")
+            await self._set_node(run, "input", NodeStatus.running, "دریافت کلمات کلیدی فارسی و انگلیسی")
+            query_fa = (run.keyword or "").strip()
+            query_en = (run.keyword_en or "").strip()
+            if not query_fa or not query_en:
+                raise ValueError("هر دو کلمه کلیدی فارسی و انگلیسی الزامی هستند")
             await self._emit(
                 run,
                 "node.progress",
                 node_id="input",
-                message="Keyword and title received",
+                message="Keywords received",
                 data={
-                    "keyword": run.keyword,
+                    "keyword": query_fa,
+                    "keyword_en": query_en,
                     "title": run.title,
-                    "keyword_en": run.keyword_en,
                 },
             )
             await self._set_node(run, "input", NodeStatus.succeeded, "ورودی آماده است")
             await self._activate_edge(run, "input", "analyze")
 
             # analyze (deterministic, LLM-ready hook)
-            await self._set_node(run, "analyze", NodeStatus.running, "تحلیل هدف و آماده‌سازی کوئری‌ها")
-            query_fa = run.keyword
+            await self._set_node(run, "analyze", NodeStatus.running, "آماده‌سازی کوئری‌های FA/EN")
             title = (run.title or "").strip() or None
             run.meta["title"] = title
-            run.meta["queries"] = {"fa": query_fa, "en": run.keyword_en}
+            run.meta["queries"] = {"fa": query_fa, "en": query_en}
+            self.storage.save_run(run)
             await self._emit(
                 run,
                 "node.progress",
                 node_id="analyze",
-                message="Goal analyzed",
-                data={"keyword": query_fa, "title": title},
+                message="Queries ready",
+                data={"keyword": query_fa, "keyword_en": query_en, "title": title},
             )
-            await self._set_node(run, "analyze", NodeStatus.succeeded, "هدف مشخص شد")
-            await self._activate_edge(run, "analyze", "translate")
-
-            # translate FA → EN via One-API Microsoft Translate when needed
-            await self._set_node(run, "translate", NodeStatus.running, "ترجمه فارسی به انگلیسی")
-            translation = await self.translator.ensure_english_keyword(query_fa, run.keyword_en)
-            query_en = translation["text"]
-            # Enrich thin/ambiguous EN queries for better SERP coverage.
-            q_fa_l = query_fa.lower()
-            q_en_l = query_en.lower()
-            if any(token in query_fa for token in ("آوسبیلدونگ", "اوسبیلدونگ", "آسبیلدونگ")):
-                if "germany" not in q_en_l and "deutschland" not in q_en_l:
-                    query_en = f"{query_en} Germany".strip()
-                if "nursing" in q_en_l or "پرستار" in query_fa:
-                    if "pflege" not in q_en_l:
-                        query_en = f"{query_en} Pflege".strip()
-            run.keyword_en = query_en
-            run.meta["translation"] = translation
-            run.meta["queries"] = {"fa": query_fa, "en": query_en}
-            self.storage.save_run(run)
-            self.storage.append_artifact(run.run_id, "translation.json", translation)
-            await self._emit(
-                run,
-                "node.progress",
-                node_id="translate",
-                message=f"EN: {query_en}",
-                data=translation,
-            )
-            await self._set_node(
-                run,
-                "translate",
-                NodeStatus.succeeded,
-                f"ترجمه شد با {translation.get('provider')}",
-            )
-            await self._activate_edge(run, "translate", "search_fa")
+            await self._set_node(run, "analyze", NodeStatus.succeeded, "کوئری‌ها آماده شد")
+            await self._activate_edge(run, "analyze", "search_fa")
 
             # search_fa
             await self._set_node(run, "search_fa", NodeStatus.running, f"جستجوی فارسی: {query_fa}")

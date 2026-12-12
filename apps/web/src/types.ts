@@ -50,7 +50,7 @@ export type ResearchRun = {
   run_id: string;
   keyword: string;
   title?: string | null;
-  keyword_en?: string | null;
+  keyword_en: string;
   status: string;
   articles: {
     fa: Article[];

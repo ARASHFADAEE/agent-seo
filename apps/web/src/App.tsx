@@ -35,13 +35,13 @@ function WorkflowApp() {
   const [nodes, setNodes, onNodesChange] = useNodesState(buildInitialNodes());
   const [edges, setEdges, onEdgesChange] = useEdgesState(buildInitialEdges());
   const [keyword, setKeyword] = useState("");
+  const [keywordEn, setKeywordEn] = useState("");
   const [title, setTitle] = useState("");
   const [runId, setRunId] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "running" | "completed" | "failed">("idle");
   const [activeStage, setActiveStage] = useState<string>("input");
   const [logs, setLogs] = useState<LogItem[]>([]);
   const [resultSummary, setResultSummary] = useState<string>("");
-  const [translatedEn, setTranslatedEn] = useState<string>("");
   const [entering, setEntering] = useState(false);
   const [runResult, setRunResult] = useState<ResearchRun | null>(null);
   const [studioTab, setStudioTab] = useState<StudioTab>("workflow");
@@ -69,7 +69,6 @@ function WorkflowApp() {
     setEdges(buildInitialEdges());
     setLogs([]);
     setResultSummary("");
-    setTranslatedEn("");
     setActiveStage("input");
     setRunResult(null);
     setStudioTab("workflow");
@@ -145,13 +144,6 @@ function WorkflowApp() {
       }
       if (event.type === "node.progress" && event.node_id && event.message) {
         updateNode(event.node_id, "running", event.message);
-        if (event.node_id === "translate") {
-          const en =
-            typeof event.data?.text === "string"
-              ? event.data.text
-              : event.message.replace(/^EN:\s*/, "");
-          if (en) setTranslatedEn(en);
-        }
       }
       if (event.type === "edge.activated" && event.edge_id) {
         activateEdge(event.edge_id);
@@ -231,7 +223,7 @@ function WorkflowApp() {
   );
 
   const startRun = async () => {
-    if (!keyword.trim() || status === "running") return;
+    if (!keyword.trim() || !keywordEn.trim() || status === "running") return;
 
     setEntering(true);
     window.setTimeout(() => {
@@ -242,13 +234,14 @@ function WorkflowApp() {
     resetGraph();
     setStatus("running");
     setRunId(null);
-    pushLog(`شروع تحقیق برای «${keyword.trim()}»`);
+    pushLog(`شروع تحقیق برای «${keyword.trim()}» / ${keywordEn.trim()}`);
     if (title.trim()) pushLog(`عنوان: ${title.trim()}`);
 
     try {
       // Prefer single-request live stream (works on Vercel serverless).
       const params = new URLSearchParams({
         keyword: keyword.trim(),
+        keyword_en: keywordEn.trim(),
       });
       if (title.trim()) params.set("title", title.trim());
 
@@ -274,9 +267,11 @@ function WorkflowApp() {
       <div className={entering ? "screen-exit" : undefined}>
         <CoverPage
           keyword={keyword}
+          keywordEn={keywordEn}
           title={title}
           busy={status === "running" || entering}
           onKeywordChange={setKeyword}
+          onKeywordEnChange={setKeywordEn}
           onTitleChange={setTitle}
           onSubmit={startRun}
         />
@@ -315,16 +310,16 @@ function WorkflowApp() {
 
       <section className="mission-bar">
         <div className="mission-item">
-          <span>کلمه کلیدی</span>
+          <span>کلمه کلیدی فارسی</span>
           <strong>{keyword || "—"}</strong>
+        </div>
+        <div className="mission-item">
+          <span>کلمه کلیدی انگلیسی</span>
+          <strong className="ltr">{keywordEn || "—"}</strong>
         </div>
         <div className="mission-item">
           <span>عنوان</span>
           <strong>{title || "بدون عنوان"}</strong>
-        </div>
-        <div className="mission-item">
-          <span>ترجمه انگلیسی</span>
-          <strong className="ltr">{translatedEn || "در صف ترجمه..."}</strong>
         </div>
         <div className="mission-item">
           <span>نتیجه</span>
